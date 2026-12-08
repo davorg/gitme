@@ -6,6 +6,9 @@
 
 **Find your repositories with `git find`, jump into them with `gitme`.**
 
+[View source on GitHub](https://github.com/davorg/gitme) ·
+[Download the latest release](https://github.com/davorg/gitme/releases/latest)
+
 `gitme` 1.0.0 provides two commands for finding local Git repositories by their
 directory names or origin remote URLs:
 
