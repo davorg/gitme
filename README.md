@@ -215,7 +215,7 @@ gzip -n -c man/gitme.1 > man/gitme.1.gz
 gzip -n -c man/git-find.1 > man/git-find.1.gz
 ```
 
-See [CHANGELOG.md](CHANGELOG.md) for release notes.
+See [CHANGELOG.md](https://github.com/davorg/gitme/blob/main/CHANGELOG.md) for release notes.
 
 ## Author and licence
 
