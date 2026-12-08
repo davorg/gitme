@@ -1,48 +1,24 @@
-# ~/.gitme/gitme.sh
-
-GITME_CACHE_DIR="${GITME_CACHE_DIR:-$HOME/.gitme}"
-GITME_CACHE_FILE="$GITME_CACHE_DIR/cache"
-
-safe_cd() {
-  local target="$1"
-
-  if [[ -d "$target" ]]; then
-    cd "$target" || {
-      echo "Failed to change directory to: $target" >&2
-      return 1
-    }
-  else
-    echo "Not a directory: $target" >&2
-    return 1
-  fi
-}
-
-_gitme_build_cache() {
-  local GITME_DIRS="${GITME_DIRS:-$HOME/git}"
-  IFS=':' read -ra DIRS <<< "$GITME_DIRS"
-
-  mkdir -p "$GITME_CACHE_DIR"
-  : > "$GITME_CACHE_FILE"
-
-  for base in "${DIRS[@]}"; do
-    [[ -d "$base" ]] || continue
-    while IFS= read -r dir; do
-      remote_url="$(git -C "$dir" config --get remote.origin.url 2>/dev/null || echo "")"
-      printf '%s\t%s\n' "$dir" "$remote_url" >> "$GITME_CACHE_FILE"
-    done < <(find "$base" -type d -name .git -exec dirname {} \;)
-  done
-
-  echo "Cache rebuilt: $(wc -l < "$GITME_CACHE_FILE") repositories found."
-}
+#!/usr/bin/env bash
+# Source this file from ~/.bashrc to change directory in the current shell.
 
 gitme() {
-  local GITME_VERSION="0.0.2"
-
-  case "$1" in
-    -h|--help)
-      cat <<EOF
-
-gitme - jump to a Git repo by name or remote URL
+  # Also honour settings assigned in older .bashrc files without `export`.
+  local GITME_DIRS=${GITME_DIRS:-$HOME/git}
+  local GITME_CACHE_DIR=${GITME_CACHE_DIR:-$HOME/.gitme}
+  export GITME_DIRS GITME_CACHE_DIR
+  # Informational commands must never be interpreted as directory names.
+  case "${1-}" in
+    -h|--help|-v|--version)
+      if (( $# != 1 )); then
+        printf 'Usage: gitme <search-term> | --help | --version | --rebuild-cache\n' >&2
+        return 1
+      fi
+      if [[ "$1" == -v || "$1" == --version ]]; then
+        printf 'gitme version 1.0.0\n'
+        return 0
+      fi
+      cat <<'EOF'
+gitme - jump to a Git repository by name or origin remote URL
 
 Usage:
   gitme <search-term>
@@ -50,78 +26,25 @@ Usage:
   gitme --version | -v
   gitme --rebuild-cache
 
-Searches all directories listed in \$GITME_DIRS (or \$HOME/git by default)
-and interactively jumps to matching Git repositories.
-
-Options:
-  --rebuild-cache    Rebuild the repository cache for faster searching
-
-Examples:
-  gitme utils
-  gitme github.com/davorg
-  gitme 127
-
+Find your repositories with git find, jump into them with gitme.
+Discovery uses git find and its GITME_DIRS and GITME_CACHE_DIR settings.
+Multiple matches require a terminal; enter a number, or q to cancel.
+Use git find --all <search-term> to print all matches in scripts.
 EOF
       return 0
       ;;
-    -v|--version)
-
-      echo "gitme version $GITME_VERSION"
-      return 0
-      ;;
     --rebuild-cache)
-      _gitme_build_cache
-      return 0
+      git find "$@"
+      return $?
       ;;
   esac
 
-  if [[ $# -ne 1 ]]; then
-    echo "Usage: gitme <search-term>"
+  if (( $# != 1 )) || [[ -z "$1" || "$1" == -* ]]; then
+    printf 'Usage: gitme <search-term> | --help | --version | --rebuild-cache\n' >&2
     return 1
   fi
 
-  local SEARCH="$1"
-  local matches=()
-
-  # Build cache if it doesn't exist
-  if [[ ! -f "$GITME_CACHE_FILE" ]]; then
-    echo "Building repository cache for the first time..."
-    _gitme_build_cache
-  fi
-
-  # Search using cache
-  if [[ -s "$GITME_CACHE_FILE" ]]; then
-    while IFS=$'\t' read -r dir remote_url; do
-      [[ -z "$dir" ]] && continue
-      repo_name="$(basename "$dir")"
-
-      shopt -s nocasematch
-      if [[ "$repo_name" == *"$SEARCH"* || "$remote_url" == *"$SEARCH"* ]]; then
-        # Verify directory still exists before adding to matches
-        if [[ -d "$dir" ]]; then
-          matches+=("$dir")
-        fi
-      fi
-      shopt -u nocasematch
-    done < "$GITME_CACHE_FILE"
-  fi
-
-  if [[ ${#matches[@]} -eq 0 ]]; then
-    echo "No matching repositories found."
-    return 1
-  elif [[ ${#matches[@]} -eq 1 ]]; then
-    echo "Found one match: ${matches[0]}"
-    safe_cd "${matches[0]}"
-  else
-    echo "Multiple matches found:"
-    select repo in "${matches[@]}"; do
-      if [[ -n "$repo" ]]; then
-        safe_cd "$repo"
-        break
-      else
-        echo "Invalid selection."
-      fi
-    done
-  fi
+  local target
+  target=$(git find "$@") || return $?
+  builtin cd -- "$target" || return $?
 }
-

@@ -1,0 +1,110 @@
+.TH GIT-FIND 1 "December 2026" "gitme 1.0.0" "User Commands"
+.SH NAME
+git-find \- find local Git repositories by name or origin URL
+.SH SYNOPSIS
+.B git find
+.RI [ \-\-all ] " search-term"
+.br
+.B git find
+.B \-\-rebuild\-cache
+.br
+.B git find
+.BR \-h " | " \-\-help
+.br
+.B git find
+.BR \-v " | " \-\-version
+.SH DESCRIPTION
+Find your repositories with
+.BR "git find" ,
+jump into them with
+.BR gitme .
+.PP
+Git recognises an executable named
+.B git-find
+on PATH as the external subcommand
+.BR "git find" .
+No additional Git configuration is required.
+Install git-find in a directory on PATH, such as ~/.local/bin.
+.PP
+Searches recursively within the configured roots, matching a literal,
+case-insensitive substring against repository directory names and origin URLs.
+Repositories with a .git directory or file are included; bare repositories are not.
+One match prints an absolute path. Multiple matches display a numbered menu
+on stderr and read a choice from terminal stdin. Enter a number to select;
+q, an empty line or end-of-file cancels. Invalid choices prompt again.
+Without terminal input, multiple matches fail promptly with guidance to use
+.BR \-\-all .
+.PP
+Successful searches print only paths on stdout. Diagnostics, cache-building
+notifications, menus and prompts go to stderr. Paths containing spaces work.
+.SH OPTIONS
+.TP
+.B \-\-all
+Print all matching paths, one per line, without interactive selection.
+.TP
+.BR \-h ", " \-\-help
+Display help. Git handles
+.B git find \-\-help
+by opening this installed manual page.
+.B git find \-h
+and
+.B git-find \-\-help
+display the executable's built-in help.
+.TP
+.BR \-v ", " \-\-version
+Display version 1.0.0.
+.TP
+.B \-\-rebuild\-cache
+Rebuild the cache without searching. Notifications go to stderr.
+.SH ENVIRONMENT
+.TP
+.B GITME_DIRS
+Colon-separated search roots. Defaults to $HOME/git when unset or empty.
+Missing roots are skipped. Export this variable for standalone invocations.
+.TP
+.B GITME_CACHE_DIR
+Cache directory. Defaults to $HOME/.gitme when unset or empty.
+Export this variable for standalone invocations.
+.SH CACHING
+The cache is built automatically when missing. Each line contains a repository
+path, a tab and its origin URL, which may be empty. Existing gitme caches remain
+valid and need no rebuild solely for this upgrade. Entries whose directory or
+.git entry no longer exists are skipped. An existing empty cache is valid.
+.PP
+Rebuild after cloning or moving repositories or changing origin URLs.
+Rebuilding atomically replaces the cache after a successful scan.
+Tabs and newlines in paths or URLs are unsupported by the cache format.
+Colons inside search roots are unsupported by GITME_DIRS.
+.SH EXAMPLES
+.nf
+git find perlhacks
+git find \-\-all github.com/davorg
+cd "$(git find perlhacks)"
+git \-C "$(git find perlhacks)" status
+code "$(git find perlhacks)"
+.fi
+.PP
+Check the search status before running dependent commands in scripts:
+.nf
+if repo=$(git find perlhacks); then
+    git \-C "$repo" status
+fi
+.fi
+.SH COMPLETION
+Source gitme-completion.bash to complete options, repository names and URLs.
+For git find, enable Git's Bash completion as well. The _git_find hook integrates
+with its existing completion mechanism.
+.SH FILES
+.TP
+.I $GITME_CACHE_DIR/cache
+Repository cache; defaults to ~/.gitme/cache.
+.SH EXIT STATUS
+Zero for a successful search, help, version or cache rebuild.
+Non-zero for no matches, invalid arguments, cancellation, ambiguous results
+without terminal input, or cache errors. Interrupts exit with status 130.
+.SH SEE ALSO
+gitme(1), git(1), bash(1)
+.SH AUTHOR
+Dave Cross.
+.SH LICENCE
+MIT licence. See LICENCE in the project repository.

@@ -1,0 +1,95 @@
+.TH GITME 1 "December 2026" "gitme 1.0.0" "User Commands"
+.SH NAME
+gitme \- jump to a local Git repository by name or origin URL
+.SH SYNOPSIS
+.B gitme
+.I search-term
+.br
+.B gitme
+.BR \-h " | " \-\-help
+.br
+.B gitme
+.BR \-v " | " \-\-version
+.br
+.B gitme
+.B \-\-rebuild\-cache
+.SH DESCRIPTION
+Find your repositories with
+.BR "git find" ,
+jump into them with
+.BR gitme .
+.PP
+gitme is a Bash function that calls git find and changes the current shell's
+working directory to the selected repository. Install the git-find executable
+on PATH, then source the function file from ~/.bashrc:
+.nf
+source /path/to/gitme/gitme
+.fi
+.PP
+The file is named gitme, without a .sh suffix. It must be sourced into Bash;
+a separate executable cannot change its parent's working directory.
+.PP
+Matching is a case-insensitive literal substring search of repository directory
+names and origin remote URLs. One match changes directory immediately.
+Multiple matches display a menu on stderr and require terminal stdin.
+Enter a number to choose; q, an empty line or end-of-file cancels.
+Errors and cancelled selections leave the current directory unchanged.
+Paths containing spaces are supported.
+.SH OPTIONS
+.TP
+.BR \-h ", " \-\-help
+Display help without changing directory.
+.TP
+.BR \-v ", " \-\-version
+Display version 1.0.0 without changing directory.
+.TP
+.B \-\-rebuild\-cache
+Delegate cache rebuilding to git find without changing directory.
+Notifications go to stderr.
+.PP
+To print multiple paths without prompting, use
+.BR "git find \-\-all search-term" .
+gitme retains its one-search-term interface and does not accept \-\-all.
+.SH ENVIRONMENT
+.TP
+.B GITME_DIRS
+Colon-separated search roots. Defaults to $HOME/git when unset or empty.
+.TP
+.B GITME_CACHE_DIR
+Cache directory. Defaults to $HOME/.gitme when unset or empty.
+.PP
+Export customised settings so git find and completion use them too.
+The function also honours older settings assigned without export.
+.SH CACHING
+The existing tab-separated cache at $GITME_CACHE_DIR/cache is preserved.
+No rebuild is needed solely for upgrading to 1.0.0. A missing cache is built
+on first search. Rebuild after adding or moving repositories or changing URLs.
+Stale entries are skipped. See git-find(1) for details and format limitations.
+.SH EXAMPLES
+.nf
+gitme utils
+gitme github.com/davorg
+gitme "my project"
+gitme \-\-rebuild\-cache
+.fi
+.SH COMPLETION
+Source gitme-completion.bash from ~/.bashrc. It completes options, repository
+names and origin URLs for gitme and, with Git's Bash completion enabled, git find.
+.SH MIGRATION
+Install git-find on PATH and both manual pages. Source the actual gitme file
+instead of any old reference to gitme.sh, export customised configuration,
+reload completion and keep the existing cache.
+.SH FILES
+.TP
+.I $GITME_CACHE_DIR/cache
+Repository cache; defaults to ~/.gitme/cache.
+.SH EXIT STATUS
+Zero after a successful directory change, help, version or cache rebuild.
+Non-zero for discovery errors, invalid arguments, cancelled selections or
+failed directory changes. Informational options never attempt a directory change.
+.SH SEE ALSO
+git-find(1), git(1), bash(1)
+.SH AUTHOR
+Dave Cross.
+.SH LICENCE
+MIT licence. See LICENCE in the project repository.

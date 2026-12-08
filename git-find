@@ -1,0 +1,149 @@
+#!/usr/bin/env bash
+# git-find 1.0.0: Git discovers this executable on PATH as `git find`.
+
+usage() {
+  cat <<'EOF'
+git-find 1.0.0 - find a Git repository by name or origin remote URL
+
+Usage:
+  git find <search-term>
+  git find --all <search-term>
+  git find --rebuild-cache
+  git find --help | -h
+  git find --version | -v
+
+Searches GITME_DIRS (colon-separated; default: $HOME/git).
+Uses GITME_CACHE_DIR/cache (default: $HOME/.gitme/cache).
+Matching is case-insensitive and treats the search term literally.
+Multiple matches require a terminal; enter a number, or q to cancel.
+--all prints every match without prompting. Paths go to stdout;
+diagnostics, menus and prompts go to stderr.
+EOF
+}
+
+build_cache() {
+  local roots root entry dir remote_url
+  local -a dirs
+  mkdir -p -- "$cache_dir" || return 1
+  cache_temp=$(mktemp "$cache_dir/cache.XXXXXX") || return 1
+  roots=${GITME_DIRS:-$HOME/git}
+  IFS=: read -r -a dirs <<< "$roots"
+
+  for root in "${dirs[@]}"; do
+    [[ -d "$root" ]] || continue
+    root=$(cd -- "$root" >/dev/null && pwd -P) || return 1
+    # Include worktrees/submodules with a .git file, and prune Git metadata.
+    find "$root" -name .git \( -type d -o -type f \) -prune -print0 > "$cache_temp.scan" || return 1
+    while IFS= read -r -d '' entry; do
+      dir=${entry%/.git}
+      remote_url=$(git -C "$dir" config --get remote.origin.url 2>/dev/null) || remote_url=''
+      printf '%s\t%s\n' "$dir" "$remote_url" >> "$cache_temp" || return 1
+    done < "$cache_temp.scan"
+  done
+
+  # Keep the existing path<TAB>origin format; publish complete caches atomically.
+  LC_ALL=C sort -u "$cache_temp" > "$cache_temp.scan" || return 1
+  mv -f -- "$cache_temp.scan" "$cache_file" || return 1
+  rm -f -- "$cache_temp"
+  cache_temp=''
+  printf 'Cache rebuilt: %s repositories found.\n' "$(wc -l < "$cache_file")" >&2
+}
+
+cleanup() {
+  if [[ -n "$cache_temp" ]]; then
+    rm -f -- "$cache_temp" "$cache_temp.scan"
+  fi
+}
+
+main() {
+  local all=false dir remote_url repo_name candidate choice index duplicate
+  local -a matches=()
+  case "${1-}" in
+    -h|--help|-v|--version|--rebuild-cache)
+      if (( $# != 1 )); then
+        usage >&2
+        return 1
+      fi
+      case "$1" in
+        -h|--help) usage; return 0 ;;
+        -v|--version) printf 'git-find version 1.0.0\n'; return 0 ;;
+        --rebuild-cache) build_cache; return $? ;;
+      esac
+      ;;
+    --all) all=true; shift ;;
+  esac
+  if (( $# != 1 )) || [[ -z "$1" || "$1" == -* ]]; then
+    usage >&2
+    return 1
+  fi
+
+  if [[ ! -f "$cache_file" ]]; then
+    printf 'Building repository cache for the first time...\n' >&2
+    build_cache || return 1
+  fi
+  if [[ ! -r "$cache_file" ]]; then
+    printf 'Cannot read repository cache: %s\n' "$cache_file" >&2
+    return 1
+  fi
+
+  shopt -s nocasematch
+  while IFS=$'\t' read -r dir remote_url || [[ -n "$dir" ]]; do
+    [[ -n "$dir" ]] || continue
+    repo_name=${dir##*/}
+    if [[ "$repo_name" == *"$1"* || "$remote_url" == *"$1"* ]]; then
+      # Skip deleted repositories, including directories whose .git was removed.
+      [[ -d "$dir/.git" || -f "$dir/.git" ]] || continue
+      dir=$(cd -- "$dir" >/dev/null && pwd -P) || continue
+      duplicate=false
+      for candidate in "${matches[@]}"; do
+        # `test` stays case-sensitive even while nocasematch is enabled.
+        if test "$candidate" = "$dir"; then
+          duplicate=true
+          break
+        fi
+      done
+      $duplicate || matches+=("$dir")
+    fi
+  done < "$cache_file"
+  shopt -u nocasematch
+
+  if (( ${#matches[@]} == 0 )); then
+    printf 'No matching repositories found.\n' >&2
+    return 1
+  elif $all || (( ${#matches[@]} == 1 )); then
+    printf '%s\n' "${matches[@]}"
+    return 0
+  fi
+
+  if [[ ! -t 0 ]]; then
+    printf 'Multiple matches found; use --all or run with a terminal to choose.\n' >&2
+    return 1
+  fi
+  printf 'Multiple matches found:\n' >&2
+  for index in "${!matches[@]}"; do
+    printf '%d) %s\n' "$((index + 1))" "${matches[index]}" >&2
+  done
+  while true; do
+    printf 'Select a repository (1-%d, q to cancel): ' "${#matches[@]}" >&2
+    if ! IFS= read -r choice || [[ -z "$choice" || "$choice" == q || "$choice" == Q ]]; then
+      printf '\nSelection cancelled.\n' >&2
+      return 1
+    fi
+    # Compare strings instead of evaluating untrusted input as arithmetic.
+    for index in "${!matches[@]}"; do
+      if [[ "$choice" == "$((index + 1))" ]]; then
+        printf '%s\n' "${matches[index]}"
+        return 0
+      fi
+    done
+    printf 'Invalid selection.\n' >&2
+  done
+}
+
+cache_dir=${GITME_CACHE_DIR:-$HOME/.gitme}
+cache_file=$cache_dir/cache
+cache_temp=''
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+main "$@"
